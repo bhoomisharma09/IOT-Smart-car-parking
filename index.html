@@ -1,167 +1,269 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Car Parking System</title>
+  <title>Smart Parking - Live Dashboard</title>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 20px; }
-    .container { max-width: 920px; margin: 0 auto; }
-    h1 { margin: 0 0 6px; font-size: 1.6rem; }
-    .sub { color: #94a3b8; margin-bottom: 18px; font-size: 0.92rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px; }
-    .label { color: #94a3b8; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
-    .val { font-size: 1.5rem; font-weight: 700; margin-top: 6px; }
-    .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
-    .slot { border-radius: 12px; padding: 16px; text-align: center; font-weight: 700; border: 1px solid transparent; }
-    .free { background: #064e3b; border-color: #10b981; color: #a7f3d0; }
-    .occ { background: #7f1d1d; border-color: #ef4444; color: #fecaca; }
-    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    input, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.95rem; }
-    input { background: #0f172a; color: #f8fafc; width: 140px; }
-    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
-    button:hover { background: #1d4ed8; }
-    button.secondary { background: #334155; }
-    button.secondary:hover { background: #475569; }
-    .status-line { margin-top: 14px; font-size: 0.88rem; color: #94a3b8; }
+    :root {
+      --glass: rgba(255, 255, 255, 0.1);
+      --glass-strong: rgba(255, 255, 255, 0.15);
+      --border: rgba(255, 255, 255, 0.2);
+      --text: #f8fafc;
+      --muted: rgba(241, 245, 249, 0.72);
+      --green: #34d399;
+      --green-glass: rgba(16, 185, 129, 0.22);
+      --red: #fb7185;
+      --red-glass: rgba(244, 63, 94, 0.24);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      background: linear-gradient(155deg, #090d1a, #111833 55%, #091326);
+    }
+    .app {
+      max-width: 490px;
+      margin: 0 auto;
+      background: var(--glass);
+      backdrop-filter: blur(22px) saturate(150%);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .title { font-size: 20px; font-weight: 800; }
+    .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .status-panel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--glass-strong);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 12px;
+    }
+    .status-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #f59e0b;
+      margin-right: 6px;
+    }
+    .status-dot.connected { background: var(--green); }
+    .status-dot.disconnected { background: var(--red); }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .stat { background: var(--glass-strong); border: 1px solid var(--border); border-radius: 18px; padding: 12px 8px; text-align: center; }
+    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .stat-val { font-size: 26px; font-weight: 800; margin-top: 4px; }
+    .stat-val.green { color: var(--green); }
+    .stat-val.red { color: var(--red); }
+
+    .section-row { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 9px; }
+    .section-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .stamp { font-size: 11px; color: var(--muted); }
+
+    .map-frame { background: rgba(8, 13, 26, 0.45); border: 1px solid var(--border); border-radius: 22px; padding: 12px; }
+    .lane-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 700; padding: 7px 11px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06); border: 1px dashed rgba(255, 255, 255, 0.22);
+    }
+    .gate-tag { padding: 2px 8px; border-radius: 999px; font-size: 10px; background: rgba(148, 163, 184, 0.22); }
+    .gate-tag.open { background: rgba(52, 211, 153, 0.25); color: #a7f3d0; }
+
+    .bay-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 10px 0; }
+    .bay { min-height: 86px; border-radius: 16px; padding: 10px 12px; border: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; }
+    .bay.free { background: var(--green-glass); border-color: rgba(52, 211, 153, 0.45); }
+    .bay.full { background: var(--red-glass); border-color: rgba(251, 113, 133, 0.5); }
+    .bay-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; }
+    .led { width: 8px; height: 8px; border-radius: 50%; }
+    .bay.free .led { background: var(--green); }
+    .bay.full .led { background: var(--red); }
+    .car-hull { margin-top: 8px; padding: 7px 9px; border-radius: 11px; font-size: 12px; font-weight: 700; text-align: center; }
+    .bay.free .car-hull { color: #a7f3d0; border: 1px dashed rgba(255,255,255,0.25); }
+    .bay.full .car-hull { color: #fff; background: linear-gradient(135deg, rgba(244,63,94,0.72), rgba(159,18,57,0.78)); }
+
+    .admin-box { margin-top: 14px; padding: 12px; border-radius: 18px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
+    .controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+    button, input {
+      border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+      font-size: 13px; font-weight: 700; color: var(--text); background: var(--glass-strong);
+    }
+    button { cursor: pointer; }
+    button.on { background: linear-gradient(135deg, rgba(16,185,129,0.75), rgba(5,150,105,0.85)); }
+    button.alert-on { background: linear-gradient(135deg, rgba(251,191,36,0.85), rgba(217,119,6,0.9)); color: #090d1a; }
+    .row { display: flex; gap: 8px; }
+    .row input { flex: 1; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>Smart Car Parking Dashboard</h1>
-    <div class="sub">Device: <code>parking_01</code> · DB: <code>smart-car-parking-3ad9a-default-rtdb</code></div>
-
-    <div class="grid">
-      <div class="card"><div class="label">ESP / Wi-Fi</div><div class="val" id="wifiVal">--</div></div>
-      <div class="card"><div class="label">Free Slots</div><div class="val" id="freeVal">--</div></div>
-      <div class="card"><div class="label">Parked</div><div class="val" id="parkedVal">--</div></div>
-      <div class="card"><div class="label">Mode</div><div class="val" id="modeVal">--</div></div>
-    </div>
-
-    <div class="card" style="margin-bottom: 18px;">
-      <div class="label" style="margin-bottom: 10px;">Parking Slots</div>
-      <div class="slots" id="slotsGrid"></div>
-      <div class="status-line">
-        Entry Gate: <strong id="entryVal">--</strong> ·
-        Exit Gate: <strong id="exitVal">--</strong> ·
-        Buzzer: <strong id="buzzerVal">--</strong> ·
-        RSSI: <strong id="rssiVal">--</strong> dBm
+  <div class="app">
+    <div class="header">
+      <div>
+        <div class="title">Smart Parking</div>
+        <div class="sub" id="modeSub">Cloud Live Bay Map</div>
+      </div>
+      <div id="connectionIndicator" style="font-size: 12px; font-weight: 600;">
+        <span class="status-dot" id="dbDot"></span><span id="dbText">Checking...</span>
       </div>
     </div>
 
-    <div class="card">
-      <div class="label" style="margin-bottom: 10px;">Admin Controls</div>
-      <div class="controls">
-        <input type="password" id="pinInput" placeholder="Admin PIN" value="9935" />
-        <button id="toggleManualBtn" class="secondary">Toggle Manual</button>
-        <button id="toggleEntryBtn">Toggle Entry Gate</button>
-        <button id="toggleExitBtn">Toggle Exit Gate</button>
-        <button id="toggleBuzzerBtn" class="secondary">Toggle Buzzer</button>
+    <div class="status-panel">
+      <div><strong>Firebase DB:</strong> <span id="dbSyncStatus" style="color: #fbbf24;">Checking...</span></div>
+      <div><strong>ESP32 Node:</strong> <span id="espStatus" style="color: #fb7185;">Offline</span></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="stat-label">Total</div><div class="stat-val" id="total">4</div></div>
+      <div class="stat"><div class="stat-label">Parked</div><div class="stat-val red" id="parked">0</div></div>
+      <div class="stat"><div class="stat-label">Available</div><div class="stat-val green" id="free">4</div></div>
+    </div>
+
+    <div class="section-row">
+      <div class="section-title">Top-Down Bay Map</div>
+      <div class="stamp" id="updatedAt">Syncing...</div>
+    </div>
+
+    <div class="map-frame">
+      <div class="lane-bar"><span>ENTRY LANE →</span><span class="gate-tag" id="entryTag">GATE CLOSED</span></div>
+      <div class="bay-grid" id="slots"></div>
+      <div class="lane-bar"><span>← EXIT LANE</span><span class="gate-tag" id="exitTag">GATE CLOSED</span></div>
+    </div>
+
+    <div class="admin-box">
+      <div class="row">
+        <input id="pinInput" type="password" placeholder="Admin PIN">
+        <button onclick="unlockAdmin()">Unlock</button>
       </div>
-      <div class="status-line" id="logLine">Waiting for updates...</div>
+      <div class="controls" id="adminControls" style="display:none;">
+        <button id="btnManual" onclick="toggleCmd('manual')">Override: OFF</button>
+        <button id="btnBuzzer" onclick="toggleCmd('buzzer')">Buzzer: OFF</button>
+        <button id="btnEntry" onclick="toggleCmd('entryOpen')">Entry Gate: CLOSED</button>
+        <button id="btnExit" onclick="toggleCmd('exitOpen')">Exit Gate: CLOSED</button>
+      </div>
     </div>
   </div>
 
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script>
-    const DB_URL = "https://smart-car-parking-3ad9a-default-rtdb.firebaseio.com";
-    const DEVICE_ID = "parking_01";
-
-    let currentState = {
-      manual: false,
-      entryOpen: false,
-      exitOpen: false,
-      buzzer: false,
-      slots: [false, false, false, false]
+    const firebaseConfig = {
+      databaseURL: "https://smart-car-parking-3ad9a-default-rtdb.firebaseio.com"
     };
 
-    function renderState(data) {
-      if (!data) return;
-      currentState = { ...currentState, ...data };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
 
-      const online = Boolean(data.online && data.wifiConnected);
-      document.getElementById("wifiVal").textContent = online ? "ONLINE" : "OFFLINE";
-      document.getElementById("freeVal").textContent = data.free ?? "--";
-      document.getElementById("parkedVal").textContent = data.parked ?? "--";
-      document.getElementById("modeVal").textContent = data.manual ? "MANUAL" : "AUTO";
-      document.getElementById("entryVal").textContent = data.entryOpen ? "OPEN" : "CLOSED";
-      document.getElementById("exitVal").textContent = data.exitOpen ? "OPEN" : "CLOSED";
-      document.getElementById("buzzerVal").textContent = data.buzzer ? "ON" : "OFF";
-      document.getElementById("rssiVal").textContent = data.rssi ?? "--";
+    const DEVICE_ID = "parking_01";
+    const STALE_MS = 15000;
+    let pin = "";
+    let latestState = null;
+    let cmdState = { manual: false, buzzer: false, entryOpen: false, exitOpen: false };
 
-      const slots = Array.isArray(data.slots) ? data.slots : [false, false, false, false];
-      const slotsGrid = document.getElementById("slotsGrid");
-      slotsGrid.innerHTML = "";
-      slots.forEach((occ, idx) => {
-        const div = document.createElement("div");
-        div.className = "slot " + (occ ? "occ" : "free");
-        div.textContent = `Slot ${idx + 1}: ${occ ? "OCCUPIED" : "FREE"}`;
-        slotsGrid.appendChild(div);
-      });
-    }
-
-    async function fetchState() {
-      try {
-        const res = await fetch(`${DB_URL}/devices/${DEVICE_ID}/state.json`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        renderState(data);
-        document.getElementById("logLine").textContent = `Synced at ${new Date().toLocaleTimeString()}`;
-      } catch (err) {
-        document.getElementById("logLine").textContent = `Sync error: ${err.message}`;
+    function refreshEspStatus() {
+      const espElem = document.getElementById("espStatus");
+      if (!latestState || typeof latestState.updatedAt !== "number") {
+        espElem.innerText = "Offline";
+        espElem.style.color = "#fb7185";
+        return;
       }
+      const isFresh = (Date.now() - latestState.updatedAt) < STALE_MS;
+      const isOnline = Boolean(latestState.online) && isFresh;
+      espElem.innerText = isOnline ? "Online" : "Offline";
+      espElem.style.color = isOnline ? "#34d399" : "#fb7185";
     }
 
-    async function sendCommand(patch) {
-      const pin = document.getElementById("pinInput").value.trim();
-      const body = {
-        pin,
-        manual: currentState.manual,
-        entryOpen: currentState.entryOpen,
-        exitOpen: currentState.exitOpen,
-        buzzer: currentState.buzzer,
-        ...patch
-      };
+    db.ref(".info/connected").on("value", (snap) => {
+      const isConnected = snap.val() === true;
+      const dot = document.getElementById("dbDot");
+      const text = document.getElementById("dbText");
+      const syncElem = document.getElementById("dbSyncStatus");
 
-      try {
-        const res = await fetch(`${DB_URL}/devices/${DEVICE_ID}/cmd.json`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        currentState = { ...currentState, ...body };
-        document.getElementById("logLine").textContent = `Command sent at ${new Date().toLocaleTimeString()}`;
-      } catch (err) {
-        document.getElementById("logLine").textContent = `Command failed: ${err.message}`;
+      dot.className = "status-dot " + (isConnected ? "connected" : "disconnected");
+      text.innerText = isConnected ? "DB Connected" : "Disconnected";
+      syncElem.innerText = isConnected ? "Connected" : "Disconnected";
+      syncElem.style.color = isConnected ? "#34d399" : "#fb7185";
+    });
+
+    function unlockAdmin() {
+      pin = document.getElementById("pinInput").value.trim();
+      if (!pin) return;
+      document.getElementById("adminControls").style.display = "grid";
+    }
+
+    function renderMap(slots) {
+      if (!slots || !Array.isArray(slots)) slots = [false, false, false, false];
+      return slots.map((occ, i) => `
+        <div class="bay ${occ ? "full" : "free"}">
+          <div class="bay-top"><span>BAY 0${i + 1}</span><span class="led"></span></div>
+          <div class="car-hull">${occ ? "VEHICLE PARKED" : "OPEN BAY"}</div>
+        </div>
+      `).join("");
+    }
+
+    db.ref(`devices/${DEVICE_ID}/state`).on("value", (snapshot) => {
+      const d = snapshot.val();
+      latestState = d;
+      if (!d) {
+        refreshEspStatus();
+        return;
       }
+
+      document.getElementById("total").innerText = d.total ?? 4;
+      document.getElementById("parked").innerText = d.parked ?? 0;
+      document.getElementById("free").innerText = d.free ?? 4;
+      document.getElementById("slots").innerHTML = renderMap(d.slots);
+
+      const en = document.getElementById("entryTag");
+      en.innerText = d.entryOpen ? "GATE OPEN" : "GATE CLOSED";
+      en.className = "gate-tag" + (d.entryOpen ? " open" : "");
+
+      const ex = document.getElementById("exitTag");
+      ex.innerText = d.exitOpen ? "GATE OPEN" : "GATE CLOSED";
+      ex.className = "gate-tag" + (d.exitOpen ? " open" : "");
+
+      cmdState.manual = !!d.manual;
+      cmdState.buzzer = !!d.buzzer;
+      cmdState.entryOpen = !!d.entryOpen;
+      cmdState.exitOpen = !!d.exitOpen;
+
+      document.getElementById("modeSub").innerText = d.manual ? "Manual Mode | Cloud Control" : "Auto Mode | Cloud Sync";
+      document.getElementById("btnManual").innerText = "Override: " + (d.manual ? "ON" : "OFF");
+      document.getElementById("btnManual").className = d.manual ? "on" : "";
+      document.getElementById("btnBuzzer").innerText = "Buzzer: " + (d.buzzer ? "ON" : "OFF");
+      document.getElementById("btnBuzzer").className = d.buzzer ? "alert-on" : "";
+      document.getElementById("btnEntry").innerText = "Entry Gate: " + (d.entryOpen ? "OPEN" : "CLOSED");
+      document.getElementById("btnEntry").className = d.entryOpen ? "on" : "";
+      document.getElementById("btnExit").innerText = "Exit Gate: " + (d.exitOpen ? "OPEN" : "CLOSED");
+      document.getElementById("btnExit").className = d.exitOpen ? "on" : "";
+
+      refreshEspStatus();
+      document.getElementById("updatedAt").innerText = "Live | " + new Date().toLocaleTimeString();
+    });
+
+    setInterval(refreshEspStatus, 2000);
+
+    async function toggleCmd(key) {
+      if (!pin) return;
+      cmdState[key] = !cmdState[key];
+      if (key === "manual" && !cmdState.manual) {
+        cmdState.entryOpen = false;
+        cmdState.exitOpen = false;
+        cmdState.buzzer = false;
+      }
+      await db.ref(`devices/${DEVICE_ID}/cmd`).set({ pin, ...cmdState });
     }
-
-    document.getElementById("toggleManualBtn").addEventListener("click", () => {
-      const nextManual = !currentState.manual;
-      sendCommand({
-        manual: nextManual,
-        entryOpen: nextManual ? currentState.entryOpen : false,
-        exitOpen: nextManual ? currentState.exitOpen : false,
-        buzzer: nextManual ? currentState.buzzer : false
-      });
-    });
-
-    document.getElementById("toggleEntryBtn").addEventListener("click", () => {
-      sendCommand({ manual: true, entryOpen: !currentState.entryOpen });
-    });
-
-    document.getElementById("toggleExitBtn").addEventListener("click", () => {
-      sendCommand({ manual: true, exitOpen: !currentState.exitOpen });
-    });
-
-    document.getElementById("toggleBuzzerBtn").addEventListener("click", () => {
-      sendCommand({ manual: true, buzzer: !currentState.buzzer });
-    });
-
-    fetchState();
-    setInterval(fetchState, 1500);
   </script>
 </body>
 </html>
