@@ -179,10 +179,13 @@
     const pinMsg = document.getElementById("pinMsg");
     const adminControls = document.getElementById("adminControls");
 
-    function lockAdmin(message) {
+    function lockAdmin(message, showPopup = false) {
       verifiedPin = "";
       adminControls.classList.remove("unlocked");
       pinMsg.innerText = message || "";
+      if (showPopup && message) {
+        alert(message);
+      }
     }
 
     function unlockAdmin() {
@@ -192,7 +195,7 @@
         pinMsg.innerText = "";
         adminControls.classList.add("unlocked");
       } else {
-        lockAdmin("Galat PIN. Admin controls locked.");
+        lockAdmin("Galat PIN! Admin controls locked.", true);
       }
     }
 
@@ -285,7 +288,7 @@
 
     async function toggleCmd(key) {
       if (verifiedPin !== ADMIN_PIN) {
-        lockAdmin("Session locked. Sahi PIN dobara dalein.");
+        lockAdmin("Session locked. Sahi PIN dobara dalein.", true);
         return;
       }
       cmdState[key] = !cmdState[key];
