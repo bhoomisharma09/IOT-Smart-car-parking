@@ -154,14 +154,18 @@ function renderMap(slots) {
 
 async function refreshData() {
   try {
-    const res = await fetch(`${BASE}/state.json`);
+    const res = await fetch(`${BASE}/state.json`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const d = await res.json();
-    if (!d) return;
+    if (!d) {
+      document.getElementById("updatedAt").innerText = "No state data in Firebase";
+      return;
+    }
 
     document.getElementById("total").innerText = d.total ?? 4;
     document.getElementById("parked").innerText = d.parked ?? 0;
     document.getElementById("free").innerText = d.free ?? 4;
-    document.getElementById("slots").innerHTML = renderMap(d.slots || [false,false,false,false]);
+    document.getElementById("slots").innerHTML = renderMap(d.slots || [false, false, false, false]);
 
     const pill = document.getElementById("statusPill");
     if ((d.free ?? 0) === 0) {
@@ -195,8 +199,11 @@ async function refreshData() {
     document.getElementById("btnExit").innerText = "Exit Gate: " + (d.exitOpen ? "OPEN" : "CLOSED");
     document.getElementById("btnExit").className = d.exitOpen ? "on" : "";
 
-    document.getElementById("updatedAt").innerText = "Live | " + new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"});
-  } catch (e) {}
+    document.getElementById("updatedAt").innerText = "Live | " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  } catch (e) {
+    document.getElementById("statusPill").innerText = "OFFLINE";
+    document.getElementById("updatedAt").innerText = "Sync error: " + e.message;
+  }
 }
 
 async function toggleCmd(key) {
