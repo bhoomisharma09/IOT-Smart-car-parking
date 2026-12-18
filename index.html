@@ -95,7 +95,8 @@
     .bay.full .car-hull { color: #fff; background: linear-gradient(135deg, rgba(244,63,94,0.72), rgba(159,18,57,0.78)); }
 
     .admin-box { margin-top: 14px; padding: 12px; border-radius: 18px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
-    .controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+    .controls { display: none; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+    .controls.unlocked { display: grid; }
     button, input {
       border: 1px solid var(--border); border-radius: 14px; padding: 12px;
       font-size: 13px; font-weight: 700; color: var(--text); background: var(--glass-strong);
@@ -144,15 +145,15 @@
 
     <div class="admin-box">
       <div class="row">
-        <input id="pinInput" type="password" placeholder="Admin PIN">
-        <button onclick="unlockAdmin()">Unlock</button>
+        <input id="pinInput" type="password" placeholder="Admin PIN" autocomplete="off">
+        <button id="unlockBtn" type="button">Unlock</button>
       </div>
       <div class="pin-msg" id="pinMsg"></div>
-      <div class="controls" id="adminControls" style="display:none;">
-        <button id="btnManual" onclick="toggleCmd('manual')">Override: OFF</button>
-        <button id="btnBuzzer" onclick="toggleCmd('buzzer')">Buzzer: OFF</button>
-        <button id="btnEntry" onclick="toggleCmd('entryOpen')">Entry Gate: CLOSED</button>
-        <button id="btnExit" onclick="toggleCmd('exitOpen')">Exit Gate: CLOSED</button>
+      <div class="controls" id="adminControls">
+        <button id="btnManual" type="button">Override: OFF</button>
+        <button id="btnBuzzer" type="button">Buzzer: OFF</button>
+        <button id="btnEntry" type="button">Entry Gate: CLOSED</button>
+        <button id="btnExit" type="button">Exit Gate: CLOSED</button>
       </div>
     </div>
   </div>
@@ -170,9 +171,40 @@
     const DEVICE_ID = "parking_01";
     const ADMIN_PIN = "9935";
     const STALE_MS = 15000;
-    let pin = "";
+    let verifiedPin = "";
     let latestState = null;
     let cmdState = { manual: false, buzzer: false, entryOpen: false, exitOpen: false };
+
+    const pinInput = document.getElementById("pinInput");
+    const pinMsg = document.getElementById("pinMsg");
+    const adminControls = document.getElementById("adminControls");
+
+    function lockAdmin(message) {
+      verifiedPin = "";
+      adminControls.classList.remove("unlocked");
+      pinMsg.innerText = message || "";
+    }
+
+    function unlockAdmin() {
+      const entered = String(pinInput.value || "").trim();
+      if (entered === ADMIN_PIN) {
+        verifiedPin = entered;
+        pinMsg.innerText = "";
+        adminControls.classList.add("unlocked");
+      } else {
+        lockAdmin("Galat PIN. Admin controls locked.");
+      }
+    }
+
+    document.getElementById("unlockBtn").addEventListener("click", unlockAdmin);
+    pinInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") unlockAdmin();
+    });
+    pinInput.addEventListener("input", () => {
+      if (verifiedPin && pinInput.value.trim() !== ADMIN_PIN) {
+        lockAdmin("");
+      }
+    });
 
     function refreshEspStatus() {
       const espElem = document.getElementById("espStatus");
@@ -198,23 +230,6 @@
       syncElem.innerText = isConnected ? "Connected" : "Disconnected";
       syncElem.style.color = isConnected ? "#34d399" : "#fb7185";
     });
-
-    function unlockAdmin() {
-      const entered = document.getElementById("pinInput").value.trim();
-      const msg = document.getElementById("pinMsg");
-      const controls = document.getElementById("adminControls");
-
-      if (entered !== ADMIN_PIN) {
-        pin = "";
-        controls.style.display = "none";
-        msg.innerText = "Galat PIN. Sirf sahi Admin PIN se unlock hoga.";
-        return;
-      }
-
-      pin = entered;
-      msg.innerText = "";
-      controls.style.display = "grid";
-    }
 
     function renderMap(slots) {
       if (!slots || !Array.isArray(slots)) slots = [false, false, false, false];
@@ -269,15 +284,23 @@
     setInterval(refreshEspStatus, 2000);
 
     async function toggleCmd(key) {
-      if (pin !== ADMIN_PIN) return;
+      if (verifiedPin !== ADMIN_PIN) {
+        lockAdmin("Session locked. Sahi PIN dobara dalein.");
+        return;
+      }
       cmdState[key] = !cmdState[key];
       if (key === "manual" && !cmdState.manual) {
         cmdState.entryOpen = false;
         cmdState.exitOpen = false;
         cmdState.buzzer = false;
       }
-      await db.ref(`devices/${DEVICE_ID}/cmd`).set({ pin, ...cmdState });
+      await db.ref(`devices/${DEVICE_ID}/cmd`).set({ pin: verifiedPin, ...cmdState });
     }
+
+    document.getElementById("btnManual").addEventListener("click", () => toggleCmd("manual"));
+    document.getElementById("btnBuzzer").addEventListener("click", () => toggleCmd("buzzer"));
+    document.getElementById("btnEntry").addEventListener("click", () => toggleCmd("entryOpen"));
+    document.getElementById("btnExit").addEventListener("click", () => toggleCmd("exitOpen"));
   </script>
 </body>
 </html>
