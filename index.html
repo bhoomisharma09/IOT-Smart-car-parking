@@ -180,6 +180,7 @@
     const auth = app.auth();
 
     const DEVICE_ID = "parking_01";
+    const STALE_MS = 60000;
     let latestState = null;
     let cmdState = { manual: false, buzzer: false, entryOpen: false, exitOpen: false };
 
@@ -199,14 +200,21 @@
       await auth.signOut();
     }
 
+    function normalizeTimestampMs(value) {
+      const num = Number(value);
+      if (!Number.isFinite(num) || num <= 0) return null;
+      return num < 1e12 ? num * 1000 : num;
+    }
+
     function refreshEspStatus() {
       const espElem = document.getElementById("espStatus");
-      if (!latestState || typeof latestState.updatedAt !== "number") {
+      if (!latestState) {
         espElem.innerText = "Offline";
         espElem.style.color = "#fb7185";
         return;
       }
-      const isFresh = (Date.now() - latestState.updatedAt) < 15000;
+      const lastSeenMs = normalizeTimestampMs(latestState.updatedAt);
+      const isFresh = lastSeenMs !== null && (Date.now() - lastSeenMs) <= STALE_MS;
       const isOnline = Boolean(latestState.online) && isFresh;
       espElem.innerText = isOnline ? "Online" : "Offline";
       espElem.style.color = isOnline ? "#34d399" : "#fb7185";
