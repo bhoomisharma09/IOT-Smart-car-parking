@@ -166,19 +166,20 @@
     const db = firebase.database();
 
     const DEVICE_ID = "parking_01";
+    const STALE_MS = 15000;
     let pin = "";
     let latestState = null;
     let cmdState = { manual: false, buzzer: false, entryOpen: false, exitOpen: false };
 
     function refreshEspStatus() {
       const espElem = document.getElementById("espStatus");
-      if (!latestState) {
+      if (!latestState || typeof latestState.updatedAt !== "number") {
         espElem.innerText = "Offline";
         espElem.style.color = "#fb7185";
         return;
       }
-      const fresh = typeof latestState.updatedMs === "number" && (performance.now() >= 0);
-      const isOnline = Boolean(latestState.online) && fresh;
+      const isFresh = (Date.now() - latestState.updatedAt) < STALE_MS;
+      const isOnline = Boolean(latestState.online) && isFresh;
       espElem.innerText = isOnline ? "Online" : "Offline";
       espElem.style.color = isOnline ? "#34d399" : "#fb7185";
     }
@@ -250,6 +251,8 @@
       refreshEspStatus();
       document.getElementById("updatedAt").innerText = "Live | " + new Date().toLocaleTimeString();
     });
+
+    setInterval(refreshEspStatus, 2000);
 
     async function toggleCmd(key) {
       if (!pin) return;
