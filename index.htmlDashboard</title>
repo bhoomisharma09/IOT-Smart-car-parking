@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Parking - Live Dashboard</title>
+  <title>Smart Parking - Admin Dashboard</title>
   <style>
     :root {
       --glass: rgba(255, 255, 255, 0.1);
@@ -103,8 +103,8 @@
     button { cursor: pointer; }
     button.on { background: linear-gradient(135deg, rgba(16,185,129,0.75), rgba(5,150,105,0.85)); }
     button.alert-on { background: linear-gradient(135deg, rgba(251,191,36,0.85), rgba(217,119,6,0.9)); color: #090d1a; }
-    .row { display: flex; gap: 8px; }
-    .row input { flex: 1; }
+    #loginForm { display: flex; flex-direction: column; gap: 8px; }
+    .auth-note { font-size: 11px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -142,21 +142,27 @@
     </div>
 
     <div class="admin-box">
-      <div class="row">
-        <input id="pinInput" type="password" placeholder="Admin PIN">
-        <button onclick="unlockAdmin()">Unlock</button>
+      <div id="loginForm">
+        <strong>Admin Login</strong>
+        <div class="auth-note">Public viewers can see the map; login is only for admin controls.</div>
+        <input id="emailField" type="email" placeholder="Admin Email">
+        <input id="passField" type="password" placeholder="Password">
+        <button onclick="loginAdmin()">Login</button>
       </div>
+
       <div class="controls" id="adminControls" style="display:none;">
         <button id="btnManual" onclick="toggleCmd('manual')">Override: OFF</button>
         <button id="btnBuzzer" onclick="toggleCmd('buzzer')">Buzzer: OFF</button>
         <button id="btnEntry" onclick="toggleCmd('entryOpen')">Entry Gate: CLOSED</button>
         <button id="btnExit" onclick="toggleCmd('exitOpen')">Exit Gate: CLOSED</button>
+        <button onclick="logoutAdmin()" style="grid-column: span 2; background: rgba(244,63,94,0.2);">Logout</button>
       </div>
     </div>
   </div>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script>
     const firebaseConfig = {
       databaseURL: "https://smart-car-parking-system-dc19a-default-rtdb.firebaseio.com"
@@ -164,12 +170,40 @@
 
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
+    const auth = firebase.auth();
 
     const DEVICE_ID = "parking_01";
-    const STALE_MS = 15000;
-    let pin = "";
     let latestState = null;
     let cmdState = { manual: false, buzzer: false, entryOpen: false, exitOpen: false };
+
+    auth.onAuthStateChanged((user) => {
+      const loginForm = document.getElementById("loginForm");
+      const adminControls = document.getElementById("adminControls");
+
+      if (user) {
+        loginForm.style.display = "none";
+        adminControls.style.display = "grid";
+      } else {
+        loginForm.style.display = "flex";
+        adminControls.style.display = "none";
+      }
+    });
+
+    async function loginAdmin() {
+      const email = document.getElementById("emailField").value.trim();
+      const pass = document.getElementById("passField").value.trim();
+      if (!email || !pass) return;
+
+      try {
+        await auth.signInWithEmailAndPassword(email, pass);
+      } catch (error) {
+        alert("Login Failed: " + error.message);
+      }
+    }
+
+    async function logoutAdmin() {
+      await auth.signOut();
+    }
 
     function refreshEspStatus() {
       const espElem = document.getElementById("espStatus");
@@ -178,7 +212,7 @@
         espElem.style.color = "#fb7185";
         return;
       }
-      const isFresh = (Date.now() - latestState.updatedAt) < STALE_MS;
+      const isFresh = (Date.now() - latestState.updatedAt) < 15000;
       const isOnline = Boolean(latestState.online) && isFresh;
       espElem.innerText = isOnline ? "Online" : "Offline";
       espElem.style.color = isOnline ? "#34d399" : "#fb7185";
@@ -195,12 +229,6 @@
       syncElem.innerText = isConnected ? "Connected" : "Disconnected";
       syncElem.style.color = isConnected ? "#34d399" : "#fb7185";
     });
-
-    function unlockAdmin() {
-      pin = document.getElementById("pinInput").value.trim();
-      if (!pin) return;
-      document.getElementById("adminControls").style.display = "grid";
-    }
 
     function renderMap(slots) {
       if (!slots || !Array.isArray(slots)) slots = [false, false, false, false];
@@ -255,14 +283,17 @@
     setInterval(refreshEspStatus, 2000);
 
     async function toggleCmd(key) {
-      if (!pin) return;
+      if (!auth.currentUser) {
+        alert("Admin login required.");
+        return;
+      }
       cmdState[key] = !cmdState[key];
       if (key === "manual" && !cmdState.manual) {
         cmdState.entryOpen = false;
         cmdState.exitOpen = false;
         cmdState.buzzer = false;
       }
-      await db.ref(`devices/${DEVICE_ID}/cmd`).set({ pin, ...cmdState });
+      await db.ref(`devices/${DEVICE_ID}/cmd`).set(cmdState);
     }
   </script>
 </body>
