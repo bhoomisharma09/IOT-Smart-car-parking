@@ -1,269 +1,393 @@
-<!DOCTYPE html>
-<html lang="hi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Parking - Live Dashboard</title>
-  <style>
-    :root {
-      --glass: rgba(255, 255, 255, 0.1);
-      --glass-strong: rgba(255, 255, 255, 0.15);
-      --border: rgba(255, 255, 255, 0.2);
-      --text: #f8fafc;
-      --muted: rgba(241, 245, 249, 0.72);
-      --green: #34d399;
-      --green-glass: rgba(16, 185, 129, 0.22);
-      --red: #fb7185;
-      --red-glass: rgba(244, 63, 94, 0.24);
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 16px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: var(--text);
-      min-height: 100vh;
-      background: linear-gradient(155deg, #090d1a, #111833 55%, #091326);
-    }
-    .app {
-      max-width: 490px;
-      margin: 0 auto;
-      background: var(--glass);
-      backdrop-filter: blur(22px) saturate(150%);
-      border: 1px solid var(--border);
-      border-radius: 26px;
-      padding: 18px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-    }
-    .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-    .title { font-size: 20px; font-weight: 800; }
-    .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <ESP32Servo.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
 
-    .status-panel {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: var(--glass-strong);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 10px 14px;
-      margin-bottom: 14px;
-      font-size: 12px;
-    }
-    .status-dot {
-      display: inline-block;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: #f59e0b;
-      margin-right: 6px;
-    }
-    .status-dot.connected { background: var(--green); }
-    .status-dot.disconnected { background: var(--red); }
+// Wi-Fi credentials
+const char* STA_SSID = "OnePlus";
+const char* STA_PASS = "Vishap@26";
 
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
-    .stat { background: var(--glass-strong); border: 1px solid var(--border); border-radius: 18px; padding: 12px 8px; text-align: center; }
-    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-    .stat-val { font-size: 26px; font-weight: 800; margin-top: 4px; }
-    .stat-val.green { color: var(--green); }
-    .stat-val.red { color: var(--red); }
+const bool ENABLE_LOCAL_AP = true;
+const char* AP_SSID = "Smart car parking system";
+const char* AP_PASS = "12344321";
 
-    .section-row { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 9px; }
-    .section-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
-    .stamp { font-size: 11px; color: var(--muted); }
+// Firebase Realtime Database
+const char* FIREBASE_DB_URL = "https://smart-car-parking-3ad9a-default-rtdb.firebaseio.com";
+const char* FIREBASE_AUTH = "";
+const char* DEVICE_ID = "parking_01";
+const char* ADMIN_PIN = "9935";
 
-    .map-frame { background: rgba(8, 13, 26, 0.45); border: 1px solid var(--border); border-radius: 22px; padding: 12px; }
-    .lane-bar {
-      display: flex; align-items: center; justify-content: space-between;
-      font-size: 11px; font-weight: 700; padding: 7px 11px; border-radius: 12px;
-      background: rgba(255, 255, 255, 0.06); border: 1px dashed rgba(255, 255, 255, 0.22);
-    }
-    .gate-tag { padding: 2px 8px; border-radius: 999px; font-size: 10px; background: rgba(148, 163, 184, 0.22); }
-    .gate-tag.open { background: rgba(52, 211, 153, 0.25); color: #a7f3d0; }
+LiquidCrystal_I2C lcd(0x27, 16, 2);
 
-    .bay-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 10px 0; }
-    .bay { min-height: 86px; border-radius: 16px; padding: 10px 12px; border: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; }
-    .bay.free { background: var(--green-glass); border-color: rgba(52, 211, 153, 0.45); }
-    .bay.full { background: var(--red-glass); border-color: rgba(251, 113, 133, 0.5); }
-    .bay-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; }
-    .led { width: 8px; height: 8px; border-radius: 50%; }
-    .bay.free .led { background: var(--green); }
-    .bay.full .led { background: var(--red); }
-    .car-hull { margin-top: 8px; padding: 7px 9px; border-radius: 11px; font-size: 12px; font-weight: 700; text-align: center; }
-    .bay.free .car-hull { color: #a7f3d0; border: 1px dashed rgba(255,255,255,0.25); }
-    .bay.full .car-hull { color: #fff; background: linear-gradient(135deg, rgba(244,63,94,0.72), rgba(159,18,57,0.78)); }
+#define ENTRY_TRIG 4
+#define ENTRY_ECHO 5
+#define EXIT_TRIG  18
+#define EXIT_ECHO  19
 
-    .admin-box { margin-top: 14px; padding: 12px; border-radius: 18px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
-    .controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
-    button, input {
-      border: 1px solid var(--border); border-radius: 14px; padding: 12px;
-      font-size: 13px; font-weight: 700; color: var(--text); background: var(--glass-strong);
-    }
-    button { cursor: pointer; }
-    button.on { background: linear-gradient(135deg, rgba(16,185,129,0.75), rgba(5,150,105,0.85)); }
-    button.alert-on { background: linear-gradient(135deg, rgba(251,191,36,0.85), rgba(217,119,6,0.9)); color: #090d1a; }
-    .row { display: flex; gap: 8px; }
-    .row input { flex: 1; }
-  </style>
-</head>
-<body>
-  <div class="app">
-    <div class="header">
-      <div>
-        <div class="title">Smart Parking</div>
-        <div class="sub" id="modeSub">Cloud Live Bay Map</div>
-      </div>
-      <div id="connectionIndicator" style="font-size: 12px; font-weight: 600;">
-        <span class="status-dot" id="dbDot"></span><span id="dbText">Checking...</span>
-      </div>
-    </div>
+#define ENTRY_SERVO_PIN 13
+#define EXIT_SERVO_PIN  14
+#define BUZZER_PIN 27
 
-    <div class="status-panel">
-      <div><strong>Firebase DB:</strong> <span id="dbSyncStatus" style="color: #fbbf24;">Checking...</span></div>
-      <div><strong>ESP32 Node:</strong> <span id="espStatus" style="color: #fb7185;">Offline</span></div>
-    </div>
+const int TOTAL_SLOTS = 4;
+const int slotPins[TOTAL_SLOTS]     = {34, 35, 36, 39};
+const int greenLedPins[TOTAL_SLOTS] = {16, 17, 25, 32};
+const int redLedPins[TOTAL_SLOTS]   = {26, 23, 33, 21};
 
-    <div class="stats">
-      <div class="stat"><div class="stat-label">Total</div><div class="stat-val" id="total">4</div></div>
-      <div class="stat"><div class="stat-label">Parked</div><div class="stat-val red" id="parked">0</div></div>
-      <div class="stat"><div class="stat-label">Available</div><div class="stat-val green" id="free">4</div></div>
-    </div>
+const int GATE_CLOSED = 0;
+const int GATE_OPEN   = 90;
+const int DETECT_DIST_CM = 15;
+const unsigned long GATE_OPEN_MS = 3000;
+const unsigned long FULL_COOLDOWN_MS = 1200;
+const unsigned long SYNC_INTERVAL_MS = 1500;
+const unsigned long WIFI_RETRY_MS = 5000;
 
-    <div class="section-row">
-      <div class="section-title">Top-Down Bay Map</div>
-      <div class="stamp" id="updatedAt">Syncing...</div>
-    </div>
+Servo entryServo;
+Servo exitServo;
 
-    <div class="map-frame">
-      <div class="lane-bar"><span>ENTRY LANE →</span><span class="gate-tag" id="entryTag">GATE CLOSED</span></div>
-      <div class="bay-grid" id="slots"></div>
-      <div class="lane-bar"><span>← EXIT LANE</span><span class="gate-tag" id="exitTag">GATE CLOSED</span></div>
-    </div>
+bool slotOccupied[TOTAL_SLOTS] = {false};
+int occupiedCount = 0;
+int freeCount = TOTAL_SLOTS;
 
-    <div class="admin-box">
-      <div class="row">
-        <input id="pinInput" type="password" placeholder="Admin PIN">
-        <button onclick="unlockAdmin()">Unlock</button>
-      </div>
-      <div class="controls" id="adminControls" style="display:none;">
-        <button id="btnManual" onclick="toggleCmd('manual')">Override: OFF</button>
-        <button id="btnBuzzer" onclick="toggleCmd('buzzer')">Buzzer: OFF</button>
-        <button id="btnEntry" onclick="toggleCmd('entryOpen')">Entry Gate: CLOSED</button>
-        <button id="btnExit" onclick="toggleCmd('exitOpen')">Exit Gate: CLOSED</button>
-      </div>
-    </div>
-  </div>
+bool manualOverride = false;
+bool entryGateOpen = false;
+bool exitGateOpen = false;
+bool buzzerState = false;
 
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script>
-    const firebaseConfig = {
-      databaseURL: "https://smart-car-parking-system-dc19a-default-rtdb.firebaseio.com"
-    };
+bool wifiConnected = false;
+bool firebaseConnected = false;
+int lastHttpCode = 0;
 
-    firebase.initializeApp(firebaseConfig);
-    const db = firebase.database();
+unsigned long entryGateCloseAt = 0;
+unsigned long exitGateCloseAt = 0;
+unsigned long lastFullAlertAt = 0;
+unsigned long lastSyncAt = 0;
+unsigned long lastWifiRetryAt = 0;
 
-    const DEVICE_ID = "parking_01";
-    const STALE_MS = 15000;
-    let pin = "";
-    let latestState = null;
-    let cmdState = { manual: false, buzzer: false, entryOpen: false, exitOpen: false };
+String makeUrl(const String& path) {
+  String url = String(FIREBASE_DB_URL) + "/devices/" + DEVICE_ID + "/" + path + ".json";
+  if (strlen(FIREBASE_AUTH) > 0) {
+    url += "?auth=" + String(FIREBASE_AUTH);
+  }
+  return url;
+}
 
-    function refreshEspStatus() {
-      const espElem = document.getElementById("espStatus");
-      if (!latestState || typeof latestState.updatedAt !== "number") {
-        espElem.innerText = "Offline";
-        espElem.style.color = "#fb7185";
-        return;
+bool parseBoolField(const String& body, const String& key, bool fallback) {
+  String pat = "\"" + key + "\":";
+  int idx = body.indexOf(pat);
+  if (idx < 0) return fallback;
+  String rest = body.substring(idx + pat.length());
+  rest.trim();
+  if (rest.startsWith("true")) return true;
+  if (rest.startsWith("false")) return false;
+  return fallback;
+}
+
+String parseStringField(const String& body, const String& key) {
+  String pat = "\"" + key + "\":\"";
+  int idx = body.indexOf(pat);
+  if (idx < 0) return "";
+  int start = idx + pat.length();
+  int end = body.indexOf("\"", start);
+  if (end < 0) return "";
+  return body.substring(start, end);
+}
+
+long readDistanceCM(int trigPin, int echoPin) {
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+
+  long duration = pulseIn(echoPin, HIGH, 30000);
+  if (duration == 0) return 999;
+  return duration * 0.034 / 2;
+}
+
+void beepBuzzer(int times, int msDelay) {
+  for (int i = 0; i < times; i++) {
+    digitalWrite(BUZZER_PIN, HIGH);
+    delay(msDelay);
+    digitalWrite(BUZZER_PIN, LOW);
+    if (i < times - 1) delay(msDelay);
+  }
+}
+
+void applyActuators() {
+  entryServo.write(entryGateOpen ? GATE_OPEN : GATE_CLOSED);
+  exitServo.write(exitGateOpen ? GATE_OPEN : GATE_CLOSED);
+  digitalWrite(BUZZER_PIN, buzzerState ? HIGH : LOW);
+}
+
+void updateSlotsAndLeds() {
+  int occ = 0;
+  for (int i = 0; i < TOTAL_SLOTS; i++) {
+    bool isOcc = (digitalRead(slotPins[i]) == LOW);
+    slotOccupied[i] = isOcc;
+    digitalWrite(redLedPins[i], isOcc ? HIGH : LOW);
+    digitalWrite(greenLedPins[i], isOcc ? LOW : HIGH);
+    if (isOcc) occ++;
+  }
+  occupiedCount = occ;
+  freeCount = TOTAL_SLOTS - occupiedCount;
+}
+
+bool openFirebaseHttp(HTTPClient& http, WiFiClientSecure& client, const String& path) {
+  client.setInsecure();
+  String url = makeUrl(path);
+  #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+    return http.begin((NetworkClient&)client, url);
+  #else
+    return http.begin(client, url);
+  #endif
+}
+
+void pushStateToFirebase(bool isOnline = true) {
+  if (!wifiConnected) {
+    firebaseConnected = false;
+    return;
+  }
+
+  WiFiClientSecure client;
+  HTTPClient http;
+  if (!openFirebaseHttp(http, client, "state")) {
+    firebaseConnected = false;
+    return;
+  }
+  http.addHeader("Content-Type", "application/json");
+
+  String payload = "{";
+  payload += "\"online\":" + String(isOnline ? "true" : "false") + ",";
+  payload += "\"wifiConnected\":" + String(isOnline ? "true" : "false") + ",";
+  payload += "\"rssi\":" + String(WiFi.RSSI()) + ",";
+  payload += "\"total\":" + String(TOTAL_SLOTS) + ",";
+  payload += "\"parked\":" + String(occupiedCount) + ",";
+  payload += "\"free\":" + String(freeCount) + ",";
+  payload += "\"manual\":" + String(manualOverride ? "true" : "false") + ",";
+  payload += "\"buzzer\":" + String(buzzerState ? "true" : "false") + ",";
+  payload += "\"entryOpen\":" + String(entryGateOpen ? "true" : "false") + ",";
+  payload += "\"exitOpen\":" + String(exitGateOpen ? "true" : "false") + ",";
+  payload += "\"updatedAt\":{\".sv\":\"timestamp\"},";
+  payload += "\"updatedMs\":" + String(millis()) + ",";
+  payload += "\"slots\":[";
+  for (int i = 0; i < TOTAL_SLOTS; i++) {
+    payload += (slotOccupied[i] ? "true" : "false");
+    if (i < TOTAL_SLOTS - 1) payload += ",";
+  }
+  payload += "]}";
+
+  lastHttpCode = http.PUT(payload);
+  firebaseConnected = (lastHttpCode >= 200 && lastHttpCode < 300);
+  Serial.printf("ESP Wi-Fi: %s | Firebase PUT: %d (%s)\n",
+                wifiConnected ? "CONNECTED" : "DISCONNECTED",
+                lastHttpCode,
+                firebaseConnected ? "CONNECTED" : "FAILED");
+  http.end();
+}
+
+void pullCommandsFromFirebase() {
+  if (!wifiConnected) {
+    firebaseConnected = false;
+    return;
+  }
+
+  WiFiClientSecure client;
+  HTTPClient http;
+  if (!openFirebaseHttp(http, client, "cmd")) {
+    firebaseConnected = false;
+    return;
+  }
+
+  int code = http.GET();
+  lastHttpCode = code;
+  if (code == 200) {
+    firebaseConnected = true;
+    String body = http.getString();
+    String pin = parseStringField(body, "pin");
+    if (pin == String(ADMIN_PIN)) {
+      bool nextManual = parseBoolField(body, "manual", manualOverride);
+      bool nextEntry  = parseBoolField(body, "entryOpen", entryGateOpen);
+      bool nextExit   = parseBoolField(body, "exitOpen", exitGateOpen);
+      bool nextBuzz   = parseBoolField(body, "buzzer", buzzerState);
+
+      manualOverride = nextManual;
+      if (!manualOverride) {
+        entryGateOpen = false;
+        exitGateOpen = false;
+        buzzerState = false;
+        entryGateCloseAt = 0;
+        exitGateCloseAt = 0;
+      } else {
+        entryGateOpen = nextEntry;
+        exitGateOpen = nextExit;
+        buzzerState = nextBuzz;
       }
-      const isFresh = (Date.now() - latestState.updatedAt) < STALE_MS;
-      const isOnline = Boolean(latestState.online) && isFresh;
-      espElem.innerText = isOnline ? "Online" : "Offline";
-      espElem.style.color = isOnline ? "#34d399" : "#fb7185";
+      applyActuators();
     }
+  } else {
+    firebaseConnected = false;
+    Serial.printf("Firebase GET failed: %d\n", code);
+  }
+  http.end();
+}
 
-    db.ref(".info/connected").on("value", (snap) => {
-      const isConnected = snap.val() === true;
-      const dot = document.getElementById("dbDot");
-      const text = document.getElementById("dbText");
-      const syncElem = document.getElementById("dbSyncStatus");
+void ensureWiFi() {
+  bool nowConnected = (WiFi.status() == WL_CONNECTED);
+  if (wifiConnected && !nowConnected) {
+    wifiConnected = false;
+    pushStateToFirebase(false);
+  }
+  wifiConnected = nowConnected;
+  if (wifiConnected) return;
 
-      dot.className = "status-dot " + (isConnected ? "connected" : "disconnected");
-      text.innerText = isConnected ? "DB Connected" : "Disconnected";
-      syncElem.innerText = isConnected ? "Connected" : "Disconnected";
-      syncElem.style.color = isConnected ? "#34d399" : "#fb7185";
-    });
+  unsigned long now = millis();
+  if (now - lastWifiRetryAt >= WIFI_RETRY_MS) {
+    lastWifiRetryAt = now;
+    Serial.println("Wi-Fi reconnect kar raha hai...");
+    WiFi.disconnect();
+    WiFi.begin(STA_SSID, STA_PASS);
+  }
+}
 
-    function unlockAdmin() {
-      pin = document.getElementById("pinInput").value.trim();
-      if (!pin) return;
-      document.getElementById("adminControls").style.display = "grid";
+void updateDisplay() {
+  lcd.setCursor(0, 0);
+  lcd.print("W:");
+  lcd.print(wifiConnected ? "OK " : "NO ");
+  lcd.print("FB:");
+  lcd.print(firebaseConnected ? "OK " : "NO ");
+  lcd.print(manualOverride ? "MAN" : "AUT");
+
+  lcd.setCursor(0, 1);
+  if (freeCount == 0) {
+    lcd.print("FULL! Gate Close");
+  } else {
+    lcd.print("F:");
+    lcd.print(freeCount);
+    lcd.print(" ");
+    for (int i = 0; i < TOTAL_SLOTS; i++) {
+      lcd.print(i + 1);
+      lcd.print(slotOccupied[i] ? "R" : "G");
     }
+    lcd.print("   ");
+  }
+}
 
-    function renderMap(slots) {
-      if (!slots || !Array.isArray(slots)) slots = [false, false, false, false];
-      return slots.map((occ, i) => `
-        <div class="bay ${occ ? "full" : "free"}">
-          <div class="bay-top"><span>BAY 0${i + 1}</span><span class="led"></span></div>
-          <div class="car-hull">${occ ? "VEHICLE PARKED" : "OPEN BAY"}</div>
-        </div>
-      `).join("");
-    }
+void setup() {
+  Serial.begin(115200);
 
-    db.ref(`devices/${DEVICE_ID}/state`).on("value", (snapshot) => {
-      const d = snapshot.val();
-      latestState = d;
-      if (!d) {
-        refreshEspStatus();
-        return;
+  pinMode(ENTRY_TRIG, OUTPUT);
+  pinMode(ENTRY_ECHO, INPUT);
+  pinMode(EXIT_TRIG, OUTPUT);
+  pinMode(EXIT_ECHO, INPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
+
+  for (int i = 0; i < TOTAL_SLOTS; i++) {
+    pinMode(slotPins[i], INPUT);
+    pinMode(greenLedPins[i], OUTPUT);
+    pinMode(redLedPins[i], OUTPUT);
+  }
+
+  entryServo.attach(ENTRY_SERVO_PIN);
+  exitServo.attach(EXIT_SERVO_PIN);
+  applyActuators();
+
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("Smart Parking");
+  lcd.setCursor(0, 1);
+  lcd.print("Connecting WiFi...");
+
+  WiFi.mode(ENABLE_LOCAL_AP ? WIFI_AP_STA : WIFI_STA);
+  if (ENABLE_LOCAL_AP) {
+    WiFi.softAP(AP_SSID, AP_PASS);
+  }
+  WiFi.begin(STA_SSID, STA_PASS);
+
+  unsigned long startAttempt = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - startAttempt < 15000) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  wifiConnected = (WiFi.status() == WL_CONNECTED);
+  Serial.println();
+  Serial.printf("ESP Wi-Fi: %s | IP: %s\n",
+                wifiConnected ? "CONNECTED" : "DISCONNECTED",
+                WiFi.localIP().toString().c_str());
+  if (ENABLE_LOCAL_AP) {
+    Serial.print("AP IP:  ");
+    Serial.println(WiFi.softAPIP());
+  }
+
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print(wifiConnected ? "WiFi Connected" : "WiFi Offline");
+  lcd.setCursor(0, 1);
+  lcd.print(WiFi.localIP());
+  delay(1500);
+  lcd.clear();
+}
+
+void loop() {
+  ensureWiFi();
+  updateSlotsAndLeds();
+  updateDisplay();
+
+  unsigned long now = millis();
+
+  if (entryGateOpen && !manualOverride && entryGateCloseAt > 0 && now >= entryGateCloseAt) {
+    entryGateOpen = false;
+    entryGateCloseAt = 0;
+    applyActuators();
+  }
+
+  if (exitGateOpen && !manualOverride && exitGateCloseAt > 0 && now >= exitGateCloseAt) {
+    exitGateOpen = false;
+    exitGateCloseAt = 0;
+    applyActuators();
+  }
+
+  if (!manualOverride) {
+    long entryDist = readDistanceCM(ENTRY_TRIG, ENTRY_ECHO);
+    long exitDist  = readDistanceCM(EXIT_TRIG, EXIT_ECHO);
+
+    if (entryDist > 0 && entryDist < DETECT_DIST_CM) {
+      if (freeCount > 0) {
+        if (!entryGateOpen) {
+          beepBuzzer(1, 100);
+          entryGateOpen = true;
+          applyActuators();
+        }
+        entryGateCloseAt = now + GATE_OPEN_MS;
+      } else {
+        entryGateOpen = false;
+        entryGateCloseAt = 0;
+        applyActuators();
+        if (now - lastFullAlertAt >= FULL_COOLDOWN_MS) {
+          lastFullAlertAt = now;
+          beepBuzzer(2, 200);
+        }
       }
-
-      document.getElementById("total").innerText = d.total ?? 4;
-      document.getElementById("parked").innerText = d.parked ?? 0;
-      document.getElementById("free").innerText = d.free ?? 4;
-      document.getElementById("slots").innerHTML = renderMap(d.slots);
-
-      const en = document.getElementById("entryTag");
-      en.innerText = d.entryOpen ? "GATE OPEN" : "GATE CLOSED";
-      en.className = "gate-tag" + (d.entryOpen ? " open" : "");
-
-      const ex = document.getElementById("exitTag");
-      ex.innerText = d.exitOpen ? "GATE OPEN" : "GATE CLOSED";
-      ex.className = "gate-tag" + (d.exitOpen ? " open" : "");
-
-      cmdState.manual = !!d.manual;
-      cmdState.buzzer = !!d.buzzer;
-      cmdState.entryOpen = !!d.entryOpen;
-      cmdState.exitOpen = !!d.exitOpen;
-
-      document.getElementById("modeSub").innerText = d.manual ? "Manual Mode | Cloud Control" : "Auto Mode | Cloud Sync";
-      document.getElementById("btnManual").innerText = "Override: " + (d.manual ? "ON" : "OFF");
-      document.getElementById("btnManual").className = d.manual ? "on" : "";
-      document.getElementById("btnBuzzer").innerText = "Buzzer: " + (d.buzzer ? "ON" : "OFF");
-      document.getElementById("btnBuzzer").className = d.buzzer ? "alert-on" : "";
-      document.getElementById("btnEntry").innerText = "Entry Gate: " + (d.entryOpen ? "OPEN" : "CLOSED");
-      document.getElementById("btnEntry").className = d.entryOpen ? "on" : "";
-      document.getElementById("btnExit").innerText = "Exit Gate: " + (d.exitOpen ? "OPEN" : "CLOSED");
-      document.getElementById("btnExit").className = d.exitOpen ? "on" : "";
-
-      refreshEspStatus();
-      document.getElementById("updatedAt").innerText = "Live | " + new Date().toLocaleTimeString();
-    });
-
-    setInterval(refreshEspStatus, 2000);
-
-    async function toggleCmd(key) {
-      if (!pin) return;
-      cmdState[key] = !cmdState[key];
-      if (key === "manual" && !cmdState.manual) {
-        cmdState.entryOpen = false;
-        cmdState.exitOpen = false;
-        cmdState.buzzer = false;
-      }
-      await db.ref(`devices/${DEVICE_ID}/cmd`).set({ pin, ...cmdState });
     }
-  </script>
-</body>
-</html>
+
+    if (exitDist > 0 && exitDist < DETECT_DIST_CM) {
+      if (!exitGateOpen) {
+        beepBuzzer(1, 100);
+        exitGateOpen = true;
+        applyActuators();
+      }
+      exitGateCloseAt = now + GATE_OPEN_MS;
+    }
+  }
+
+  if (now - lastSyncAt >= SYNC_INTERVAL_MS) {
+    lastSyncAt = now;
+    pullCommandsFromFirebase();
+    pushStateToFirebase(true);
+  }
+}
+      
